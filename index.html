@@ -1,0 +1,1850 @@
+<!DOCTYPE html>
+<html lang="th" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <title>ระบบจัดตารางเรียน & ตารางสอนออนไลน์</title>
+    
+    <!-- Tailwind CSS & Icons -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Libraries สำหรับแปลงเป็น รูปภาพ (PNG) และ PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'Kanit', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            font-family: 'Kanit', sans-serif;
+            overflow-x: hidden;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: flex !important; }
+            body { background: #ffffff !important; color: #000000 !important; }
+            #customBgLayer { display: none !important; }
+            #captureArea { box-shadow: none !important; border: 1px solid #e2e8f0 !important; background: #ffffff !important; }
+            #mobileCardsView { display: none !important; }
+            #horizontalGridWrapper { display: block !important; overflow: visible !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-h-[100dvh] w-full flex flex-col transition-colors duration-200 select-none relative">
+
+    <!-- Custom Background Image Layer -->
+    <div id="customBgLayer" class="fixed inset-0 z-0 pointer-events-none hidden bg-cover bg-center bg-no-repeat transition-all duration-300"></div>
+    <div id="customBgOverlay" class="fixed inset-0 z-0 pointer-events-none hidden transition-all duration-300"></div>
+
+    <!-- In-App Alarm Banner (แสดงเมื่อถึงเวลาแจ้งเตือน) -->
+    <div id="alarmBanner" class="no-print fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-50 hidden bg-gradient-to-r from-rose-600 to-amber-600 text-white p-4 rounded-2xl shadow-2xl border border-white/20 flex items-center justify-between gap-3 animate-bounce">
+        <div class="flex items-center gap-3 min-w-0">
+            <div class="p-2.5 bg-white/20 rounded-xl shrink-0">
+                <i data-lucide="bell-ring" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+                <div id="alarmBannerTitle" class="font-bold text-sm truncate">ถึงเวลาเรียนแล้ว!</div>
+                <div id="alarmBannerBody" class="text-xs opacity-90 truncate">รายละเอียดวิชา</div>
+            </div>
+        </div>
+        <button onclick="dismissAlarmBanner()" class="px-3 py-1.5 bg-white text-rose-600 font-bold rounded-xl text-xs shrink-0 shadow">ปิด</button>
+    </div>
+
+    <!-- Header / Navbar -->
+    <header class="no-print bg-white/90 dark:bg-slate-800/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-700 sticky top-0 z-30 shadow-sm w-full">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2">
+            <div class="flex items-center space-x-2 shrink-0">
+                <div class="p-2 bg-gradient-to-tr from-brand-600 to-indigo-600 text-white rounded-xl shadow-md shadow-brand-500/20">
+                    <i data-lucide="calendar" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold bg-gradient-to-r from-brand-600 to-indigo-600 bg-clip-text text-transparent leading-tight">
+                        <span id="headerTitleText">ตารางเรียน</span>
+                    </h1>
+                </div>
+            </div>
+
+            <!-- Controls Toolbar -->
+            <div class="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar">
+                <!-- เลือกเวลาแจ้งเตือนล่วงหน้า -->
+                <select id="notifAdvanceSelect" class="text-[11px] sm:text-xs bg-slate-100 dark:bg-slate-700 border-none rounded-xl px-2 py-2 font-medium focus:ring-2 focus:ring-brand-500 cursor-pointer max-w-[90px] sm:max-w-none truncate">
+                    <option value="0">⏰ ตรงเวลา</option>
+                    <option value="5">⏰ ก่อน 5 น.</option>
+                    <option value="10" selected>⏰ ก่อน 10 น.</option>
+                    <option value="15">⏰ ก่อน 15 น.</option>
+                    <option value="30">⏰ ก่อน 30 น.</option>
+                </select>
+
+                <!-- ปุ่มส่งออก รูปภาพ / PDF / ปริ้นต์ -->
+                <button onclick="openExportModal()" title="บันทึกรูปภาพ / PDF / สั่งพิมพ์" class="flex items-center space-x-1 bg-indigo-50 dark:bg-indigo-900/40 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-300 px-2.5 py-2 sm:px-3 rounded-xl text-xs font-semibold transition shrink-0">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                    <span class="hidden md:inline">รูป / PDF</span>
+                </button>
+
+                <!-- ปุ่มซิงค์แจ้งเตือนเข้ามือถือ (.ics) -->
+                <button onclick="exportToMobileCalendar()" title="ส่งแจ้งเตือนเข้าปฏิทินมือถือ (เตือนแม้ปิดจอ)" class="flex items-center space-x-1 bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-2 sm:px-3 rounded-xl text-xs font-semibold transition shadow-sm active:scale-95 shrink-0">
+                    <i data-lucide="bell-ring" class="w-4 h-4"></i>
+                    <span class="hidden lg:inline">ส่งเตือนเข้ามือถือ</span>
+                </button>
+
+                <!-- เปิดแจ้งเตือนในเบราว์เซอร์ -->
+                <button id="notifBtn" onclick="toggleNotifications()" title="เปิด/ปิดการแจ้งเตือนในหน้าเว็บ" class="p-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 transition shrink-0">
+                    <i data-lucide="bell-off" id="notifIcon" class="w-4 h-4"></i>
+                </button>
+
+                <!-- ตั้งค่าเสียง -->
+                <button onclick="openSoundModal()" title="ตั้งค่าเสียงแจ้งเตือน" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 transition shrink-0 relative">
+                    <i data-lucide="volume-2" class="w-4 h-4"></i>
+                    <span id="audioUnlockDot" class="w-2 h-2 rounded-full bg-rose-500 absolute top-1 right-1" title="แตะเพื่อปลดล็อกเสียงบนมือถือ"></span>
+                </button>
+
+                <!-- ตั้งค่าพื้นหลัง -->
+                <button onclick="openBgModal()" title="ใส่รูปพื้นหลัง" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 transition shrink-0">
+                    <i data-lucide="image" class="w-4 h-4"></i>
+                </button>
+
+                <!-- โหมดมืด/สว่าง -->
+                <button onclick="toggleDarkMode()" title="สลับโหมดมืด/สว่าง" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 transition shrink-0">
+                    <i data-lucide="moon" id="themeIcon" class="w-4 h-4"></i>
+                </button>
+
+                <!-- เพิ่มวิชา / คาบสอน -->
+                <button onclick="openAddModalForCurrentMode()" class="flex items-center space-x-1 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-700 hover:to-indigo-700 text-white px-3 py-2 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition shadow-md shadow-brand-500/20 active:scale-95 shrink-0">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>เพิ่ม</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Schedule Container -->
+    <main class="relative z-10 flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 flex flex-col gap-3 sm:gap-4">
+
+        <!-- สลับโหมด: ตารางเรียน (นักเรียน) vs ตารางสอน (ครู) -->
+        <div class="no-print flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 bg-white/90 dark:bg-slate-800/90 backdrop-blur-md p-2 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80">
+            <div class="grid grid-cols-2 gap-1.5 flex-1 sm:max-w-md">
+                <button onclick="switchAppMode('student')" id="modeStudentBtn" class="py-2 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition">
+                    <i data-lucide="graduation-cap" class="w-4 h-4"></i>
+                    <span>ตารางเรียน (นักเรียน)</span>
+                </button>
+                <button onclick="switchAppMode('teacher')" id="modeTeacherBtn" class="py-2 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition">
+                    <i data-lucide="book-open-check" class="w-4 h-4"></i>
+                    <span>ตารางสอน (ครู)</span>
+                </button>
+            </div>
+
+            <!-- สถานะระบบตรวจสอบเวลาครู -->
+            <div class="flex items-center justify-between sm:justify-end gap-2 px-2">
+                <label class="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                    <input type="checkbox" id="strictTeacherMatchToggle" onchange="toggleStrictMatch()" class="rounded text-brand-600 focus:ring-brand-500 w-4 h-4">
+                    <span>บังคับเวลาต้องตรงตารางสอนครู</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- แถบจัดการครู (แสดงเฉพาะโหมด ตารางสอนครู) -->
+        <div id="teacherControlBar" class="no-print hidden bg-indigo-50/90 dark:bg-indigo-950/60 backdrop-blur-md border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-2 flex-wrap flex-1">
+                <span class="text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5 shrink-0">
+                    <i data-lucide="user-check" class="w-4 h-4"></i>
+                    เลือกครูผู้สอน:
+                </span>
+                <select id="teacherSelect" onchange="selectTeacher()" class="bg-white dark:bg-slate-800 border border-indigo-200 dark:border-slate-600 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold focus:ring-2 focus:ring-indigo-500 min-w-[160px]">
+                </select>
+                <button onclick="promptAddTeacher()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1 transition">
+                    <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                    <span>เพิ่มครู</span>
+                </button>
+                <button onclick="deleteCurrentTeacher()" id="deleteTeacherBtn" class="px-2.5 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-xl text-xs font-semibold transition">
+                    ลบครู
+                </button>
+            </div>
+            <div class="text-[11px] text-indigo-700/80 dark:text-indigo-300/80">
+                💡 เพิ่ม <b>"เวลาที่ครูเปิดสอน"</b> ในตารางนี้ หากนักเรียนจัดเวลาไม่ตรงหรือครูติดสอนห้องอื่น จะวางไม่ได้
+            </div>
+        </div>
+
+        <!-- คำแนะนำการแจ้งเตือนเข้ามือถือ & ปลดล็อกเสียง -->
+        <div class="no-print bg-emerald-500/10 backdrop-blur-sm border border-emerald-500/20 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-emerald-800 dark:text-emerald-300 text-xs">
+            <div class="flex items-center space-x-2">
+                <i data-lucide="smartphone" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                <span>
+                    <b>แจ้งเตือนมือถือ:</b> กด <b>"เปิดเสียงมือถือ"</b> เพื่อให้เสียงดังขณะเปิดเว็บ หรือ <b>"ซิงค์เตือน"</b> เพื่อเตือนบนหน้าจอล็อกแม้ปิดเว็บ
+                </span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="unlockMobileAudio(true)" id="quickUnlockAudioBtn" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white font-medium rounded-xl text-xs transition flex items-center gap-1">
+                    <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+                    <span>เปิดเสียงมือถือ</span>
+                </button>
+                <button onclick="exportToMobileCalendar()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl text-xs transition">ซิงค์เตือน</button>
+            </div>
+        </div>
+
+        <!-- แถบเลือกวัน (บนมือถือ) & ปุ่มสลับมุมมองตารางแนวนอน -->
+        <div class="no-print flex items-center justify-between gap-2 bg-white/90 dark:bg-slate-800/90 backdrop-blur-md p-1.5 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80">
+            <div id="mobileDayTabs" class="flex-1 grid grid-cols-5 gap-1">
+                <button onclick="selectMobileDay(1)" data-day="1" class="day-tab py-2 rounded-xl text-xs font-semibold transition text-center">จันทร์</button>
+                <button onclick="selectMobileDay(2)" data-day="2" class="day-tab py-2 rounded-xl text-xs font-semibold transition text-center">อังคาร</button>
+                <button onclick="selectMobileDay(3)" data-day="3" class="day-tab py-2 rounded-xl text-xs font-semibold transition text-center">พุธ</button>
+                <button onclick="selectMobileDay(4)" data-day="4" class="day-tab py-2 rounded-xl text-xs font-semibold transition text-center">พฤหัสฯ</button>
+                <button onclick="selectMobileDay(5)" data-day="5" class="day-tab py-2 rounded-xl text-xs font-semibold transition text-center">ศุกร์</button>
+            </div>
+
+            <button onclick="toggleViewMode()" id="viewModeBtn" title="สลับมุมมองตาราง" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-medium flex items-center gap-1 shrink-0">
+                <i data-lucide="rows" class="w-3.5 h-3.5"></i>
+                <span id="viewModeText">ตารางรวม</span>
+            </button>
+        </div>
+
+        <!-- Schedule Grid Display (พื้นที่ที่จะถูกจับภาพเป็น รูปภาพ / PDF / สั่งพิมพ์) -->
+        <div id="captureArea" class="bg-white/95 dark:bg-slate-800/95 backdrop-blur-md rounded-3xl shadow-lg shadow-slate-200/40 dark:shadow-none border border-slate-200/80 dark:border-slate-700/80 overflow-hidden w-full flex-1 transition-colors">
+
+            <!-- แบนเนอร์รูปแผนกด้านบนสุด (เต็มความกว้างตาราง) -->
+            <div id="deptBannerSection" class="w-full relative border-b border-slate-100 dark:border-slate-700/80">
+                <input type="file" id="deptBannerInput" accept="image/*" class="hidden" onchange="handleDeptBannerUpload(event)">
+
+                <!-- กรณียังไม่มีรูปแบนเนอร์ (ซ่อนตอนพิมพ์/บันทึกไฟล์) -->
+                <div id="deptBannerPlaceholder" onclick="document.getElementById('deptBannerInput').click()" class="no-print w-full py-3.5 px-4 bg-gradient-to-r from-brand-50/80 via-indigo-50/80 to-slate-50/80 dark:from-slate-800 dark:via-slate-800 dark:to-slate-700/60 hover:from-brand-100/80 hover:to-indigo-100/80 cursor-pointer flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold text-brand-700 dark:text-brand-300 transition">
+                    <i data-lucide="image-plus" class="w-4 h-4"></i>
+                    <span>คลิกเพื่อใส่รูปแบนเนอร์หัวตาราง (เต็มความกว้างด้านบน)</span>
+                </div>
+
+                <!-- กรณีมีรูปแบนเนอร์แล้ว (แสดงเต็มความกว้างและติดไปตอนพิมพ์/บันทึก PNG/PDF) -->
+                <div id="deptBannerPreviewBox" class="hidden relative w-full bg-slate-100 dark:bg-slate-900 overflow-hidden">
+                    <img id="deptBannerImg" class="w-full h-32 sm:h-44 md:h-52 object-cover block" alt="แบนเนอร์แผนก">
+                    <div class="no-print absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                        <button type="button" onclick="document.getElementById('deptBannerInput').click()" class="px-2.5 py-1.5 rounded-xl bg-slate-900/70 hover:bg-slate-900/90 text-white text-xs font-semibold backdrop-blur-sm flex items-center gap-1 shadow transition">
+                            <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                            <span>เปลี่ยนแบนเนอร์</span>
+                        </button>
+                        <button type="button" onclick="removeDeptBanner()" class="px-2.5 py-1.5 rounded-xl bg-rose-600/85 hover:bg-rose-600 text-white text-xs font-semibold backdrop-blur-sm flex items-center gap-1 shadow transition">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            <span>ลบ</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- แถบกรอกและแสดงชื่อ แผนก / ชั้นปี / ห้อง -->
+            <div class="px-4 sm:px-6 pt-4 sm:pt-5 pb-3 border-b border-slate-100 dark:border-slate-700/80">
+                <div id="infoEditBar" class="no-print grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div class="flex items-center gap-2 bg-slate-50/90 dark:bg-slate-700/60 px-3 py-2 rounded-xl border border-slate-200/70 dark:border-slate-600/60 focus-within:ring-2 focus-within:ring-brand-500">
+                        <i data-lucide="building-2" class="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0"></i>
+                        <span class="text-xs font-semibold text-slate-500 dark:text-slate-300 shrink-0" id="metaLabel1">แผนก:</span>
+                        <input type="text" id="deptInput" oninput="saveScheduleMeta()" placeholder="เช่น แผนกวิชาเทคโนโลยีสารสนเทศ" class="w-full bg-transparent text-xs sm:text-sm font-semibold text-slate-800 dark:text-white focus:outline-none">
+                    </div>
+                    <div class="flex items-center gap-2 bg-slate-50/90 dark:bg-slate-700/60 px-3 py-2 rounded-xl border border-slate-200/70 dark:border-slate-600/60 focus-within:ring-2 focus-within:ring-brand-500">
+                        <i data-lucide="graduation-cap" class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0"></i>
+                        <span class="text-xs font-semibold text-slate-500 dark:text-slate-300 shrink-0" id="metaLabel2">ชั้นปี / ห้อง:</span>
+                        <input type="text" id="yearRoomInput" oninput="saveScheduleMeta()" placeholder="เช่น ปวช.2/1 ห้อง 402 หรือ ปี 1 ห้อง A" class="w-full bg-transparent text-xs sm:text-sm font-semibold text-slate-800 dark:text-white focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- แถบข้อความสำหรับตอนปริ้นต์ / บันทึกรูปภาพ / PDF -->
+                <div id="infoPrintDisplay" class="print-only hidden flex-wrap items-center justify-between gap-4 py-1">
+                    <div class="flex items-center gap-4 text-sm sm:text-base font-bold text-slate-800">
+                        <span id="printDeptText" class="flex items-center gap-1.5"></span>
+                        <span id="printDivider" class="text-slate-300 hidden">|</span>
+                        <span id="printYearRoomText" class="flex items-center gap-1.5 text-brand-700"></span>
+                    </div>
+                    <span id="exportDateLabel" class="text-xs text-slate-400 font-normal"></span>
+                </div>
+            </div>
+
+            <div class="w-full p-3 sm:p-6">
+                <!-- มุมมองรายวันบนมือถือ -->
+                <div id="mobileCardsView" class="space-y-3"></div>
+
+                <!-- มุมมองตารางแนวนอน (วันอยู่ฝั่งซ้าย / เวลา 08:00 - 17:00 เรียงแนวนอนด้านบน) -->
+                <div id="horizontalGridWrapper" class="w-full overflow-x-auto">
+                    <div id="horizontalGridContainer" class="min-w-[880px]">
+                        <!-- Rendered by JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal: ตั้งค่าพื้นหลัง (Background Image) -->
+    <div id="bgModal" class="no-print fixed inset-0 bg-slate-900/60 backdrop-blur-md z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-700 space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-100 dark:border-slate-700 pb-3">
+                <h3 class="text-base font-bold flex items-center gap-2">
+                    <i data-lucide="image" class="w-5 h-5 text-brand-500"></i>
+                    ตั้งค่ารูปพื้นหลัง
+                </h3>
+                <button onclick="closeBgModal()" class="text-slate-400 hover:text-slate-600 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <div class="space-y-4">
+                <div class="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-200/70 dark:border-slate-700">
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">เลือกรูปภาพพื้นหลัง (.jpg, .png, .webp):</label>
+                    <input type="file" id="bgFileInput" accept="image/*" onchange="handleBgUpload(event)" class="block w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-600 hover:file:bg-brand-100 cursor-pointer">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs font-semibold text-slate-500 mb-1">
+                        <span>ความทึบของตาราง (ให้อ่านง่าย)</span>
+                        <span id="cardOpacityVal">90%</span>
+                    </div>
+                    <input type="range" id="cardOpacityRange" min="40" max="100" value="90" oninput="updateBgSettings()" class="w-full accent-brand-600">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs font-semibold text-slate-500 mb-1">
+                        <span>ความเบลอของพื้นหลัง</span>
+                        <span id="bgBlurVal">0px</span>
+                    </div>
+                    <input type="range" id="bgBlurRange" min="0" max="20" value="0" oninput="updateBgSettings()" class="w-full accent-brand-600">
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center pt-2">
+                <button onclick="resetBgImage()" class="px-3.5 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl text-xs font-semibold transition">ลบรูปพื้นหลัง</button>
+                <button onclick="closeBgModal()" class="px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold transition shadow-md shadow-brand-500/20">เสร็จสิ้น</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: ส่งออก รูปภาพ / PDF / สั่งพิมพ์ -->
+    <div id="exportModal" class="no-print fixed inset-0 bg-slate-900/60 backdrop-blur-md z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-700 space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-100 dark:border-slate-700 pb-3">
+                <h3 class="text-base font-bold flex items-center gap-2">
+                    <i data-lucide="download" class="w-5 h-5 text-brand-500"></i>
+                    บันทึก / สั่งพิมพ์ตาราง
+                </h3>
+                <button onclick="closeExportModal()" class="text-slate-400 hover:text-slate-600 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+                ระบบจะแสดงข้อมูลหัวตารางแนวนอนครบทั้ง 5 วัน (08:00 - 17:00 น.) ให้อัตโนมัติ
+            </p>
+
+            <div id="exportLoading" class="hidden py-3 px-4 bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-300 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2">
+                <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
+                <span>กำลังสร้างไฟล์ กรุณารอสักครู่...</span>
+            </div>
+
+            <div class="space-y-2.5">
+                <button onclick="exportSchedule('png')" class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-700/70 hover:bg-brand-50 dark:hover:bg-brand-900/30 border border-slate-200/70 dark:border-slate-600 transition group">
+                    <div class="flex items-center gap-3">
+                        <div class="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                            <i data-lucide="image" class="w-5 h-5"></i>
+                        </div>
+                        <div class="text-left">
+                            <div class="text-sm font-bold group-hover:text-brand-600">บันทึกเป็นรูปภาพ (.PNG)</div>
+                            <div class="text-[11px] text-slate-400">ความละเอียดสูง เก็บในอัลบั้มรูปมือถือ</div>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                </button>
+
+                <button onclick="exportSchedule('pdf')" class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-700/70 hover:bg-rose-50 dark:hover:bg-rose-900/30 border border-slate-200/70 dark:border-slate-600 transition group">
+                    <div class="flex items-center gap-3">
+                        <div class="p-2 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                            <i data-lucide="file-text" class="w-5 h-5"></i>
+                        </div>
+                        <div class="text-left">
+                            <div class="text-sm font-bold group-hover:text-rose-600">บันทึกเป็นไฟล์ PDF (.PDF)</div>
+                            <div class="text-[11px] text-slate-400">ขนาด A4 แนวนอน พร้อมนำไปสั่งปริ้นต์</div>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                </button>
+
+                <button onclick="printNative()" class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-700/70 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 border border-slate-200/70 dark:border-slate-600 transition group">
+                    <div class="flex items-center gap-3">
+                        <div class="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                            <i data-lucide="printer" class="w-5 h-5"></i>
+                        </div>
+                        <div class="text-left">
+                            <div class="text-sm font-bold group-hover:text-emerald-600">สั่งพิมพ์ออกเครื่องปริ้นต์</div>
+                            <div class="text-[11px] text-slate-400">เปิดหน้าต่างพิมพ์ของเบราว์เซอร์โดยตรง</div>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: ตั้งค่าเสียงแจ้งเตือน -->
+    <div id="soundModal" class="no-print fixed inset-0 bg-slate-900/60 backdrop-blur-md z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-700 space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-100 dark:border-slate-700 pb-3">
+                <h3 class="text-base font-bold flex items-center gap-2">
+                    <i data-lucide="music" class="w-5 h-5 text-brand-500"></i>
+                    ตั้งค่าเสียงแจ้งเตือน
+                </h3>
+                <button onclick="closeSoundModal()" class="text-slate-400 hover:text-slate-600 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <div class="space-y-4">
+                <!-- สถานะการปลดล็อกเสียงบนมือถือ -->
+                <div id="mobileAudioStatusBox" class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700/50 text-xs flex items-center justify-between gap-2">
+                    <span id="mobileAudioStatusText" class="text-amber-800 dark:text-amber-200 font-medium">
+                        ⚠️ บนมือถือต้องกด "ปลดล็อกและทดสอบเสียง" ก่อน เพื่อให้เสียงดังอัตโนมัติ
+                    </span>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-2">เลือกเสียงเตือนที่มีในระบบ:</label>
+                    <select id="soundPresetSelect" onchange="changeSoundPreset()" class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm font-medium focus:ring-2 focus:ring-brand-500">
+                        <option value="beep">Classic Beep (เสียงบี๊บ 3 จังหวะ)</option>
+                        <option value="alarm">Digital Alarm (นาฬิกาปลุกดิจิทัลดังชัด)</option>
+                        <option value="chime">Gentle Chime (กระดิ่งประสานเสียง)</option>
+                        <option value="custom">เสียงส่วนตัวที่อัปโหลด (Custom Audio)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs font-semibold text-slate-500 mb-1">
+                        <span>ระดับความดังเสียง</span>
+                        <span id="volumeValText">80%</span>
+                    </div>
+                    <input type="range" id="soundVolumeRange" min="10" max="100" value="80" oninput="updateVolumeSetting()" class="w-full accent-brand-600">
+                </div>
+
+                <div class="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-100 dark:border-slate-700/50">
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">อัปโหลดไฟล์เสียงส่วนตัว (.mp3, .wav):</label>
+                    <input type="file" id="audioFileInput" accept="audio/*" onchange="handleAudioUpload(event)" class="block w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-600 hover:file:bg-brand-100 cursor-pointer">
+                    <p id="customAudioName" class="text-xs text-emerald-500 mt-2 font-medium hidden flex items-center gap-1">
+                        <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+                        <span id="customFileNameText"></span>
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-2">
+                <button onclick="unlockMobileAudio(true)" class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition shadow-sm">
+                    <i data-lucide="volume-2" class="w-4 h-4"></i>
+                    <span>ปลดล็อกและทดสอบเสียง</span>
+                </button>
+                <button onclick="closeSoundModal()" class="px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold transition shadow-md shadow-brand-500/20">บันทึก</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: เพิ่ม/แก้ไขวิชาเรียน (นักเรียน) -->
+    <div id="subjectModal" class="no-print fixed inset-0 bg-slate-900/60 backdrop-blur-md z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-700 space-y-4 max-h-[90dvh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-slate-100 dark:border-slate-700 pb-3">
+                <h3 id="modalTitle" class="text-base font-bold">เพิ่มวิชาเรียนใหม่</h3>
+                <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <form id="subjectForm" onsubmit="saveSubject(event)" class="space-y-3">
+                <input type="hidden" id="subjectId">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1">ชื่อวิชา / รหัสวิชา</label>
+                    <input type="text" id="subjectName" required class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-brand-500" placeholder="เช่น CS101 การเขียนโปรแกรม">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">วันในสัปดาห์</label>
+                        <select id="subjectDay" onchange="checkStudentSlotLive()" class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm font-medium focus:ring-2 focus:ring-brand-500">
+                            <option value="1">วันจันทร์</option>
+                            <option value="2">วันอังคาร</option>
+                            <option value="3">วันพุธ</option>
+                            <option value="4">วันพฤหัสบดี</option>
+                            <option value="5">วันศุกร์</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">ห้องเรียน</label>
+                        <input type="text" id="subjectRoom" class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-brand-500" placeholder="เช่น Lab 1 / 304">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">เวลาเริ่ม</label>
+                        <input type="time" id="startTime" required onchange="checkStudentSlotLive()" oninput="checkStudentSlotLive()" class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">เวลาสิ้นสุด</label>
+                        <input type="time" id="endTime" required onchange="checkStudentSlotLive()" oninput="checkStudentSlotLive()" class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1">อาจารย์ผู้สอน</label>
+                    <input type="text" id="subjectTeacher" list="teachersDatalist" oninput="checkStudentSlotLive()" onchange="checkStudentSlotLive()" class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-brand-500" placeholder="พิมพ์ชื่อ หรือเลือกจากรายชื่อครู">
+                    <datalist id="teachersDatalist"></datalist>
+                </div>
+
+                <!-- กล่องแสดงผลการตรวจสอบเวลาสอนครูแบบ Real-time -->
+                <div id="teacherValidationBox" class="hidden p-3 rounded-2xl text-xs font-medium border"></div>
+
+                <!-- Palette เลือกสีวิชา -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1.5">สีการ์ดวิชา</label>
+                    <div class="flex space-x-2.5" id="colorPalette">
+                        <button type="button" onclick="selectColor('#3b82f6')" data-color="#3b82f6" class="color-btn w-8 h-8 rounded-full bg-blue-500 ring-2 ring-offset-2 ring-blue-500 transition"></button>
+                        <button type="button" onclick="selectColor('#10b981')" data-color="#10b981" class="color-btn w-8 h-8 rounded-full bg-emerald-500 transition"></button>
+                        <button type="button" onclick="selectColor('#f59e0b')" data-color="#f59e0b" class="color-btn w-8 h-8 rounded-full bg-amber-500 transition"></button>
+                        <button type="button" onclick="selectColor('#8b5cf6')" data-color="#8b5cf6" class="color-btn w-8 h-8 rounded-full bg-purple-500 transition"></button>
+                        <button type="button" onclick="selectColor('#ec4899')" data-color="#ec4899" class="color-btn w-8 h-8 rounded-full bg-pink-500 transition"></button>
+                    </div>
+                    <input type="hidden" id="selectedColor" value="#3b82f6">
+                </div>
+
+                <div class="flex justify-between items-center pt-4">
+                    <button type="button" id="deleteBtn" onclick="deleteSubject()" class="hidden px-3.5 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl text-xs font-semibold transition">ลบวิชานี้</button>
+                    <div class="flex space-x-2 ml-auto">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2.5 bg-slate-100 dark:bg-slate-700 rounded-xl text-xs font-semibold">ยกเลิก</button>
+                        <button type="submit" id="saveSubjectBtn" class="px-5 py-2.5 bg-brand-600 hover:bg-brand-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold shadow-md shadow-brand-500/20">บันทึก</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: เพิ่ม/แก้ไขตารางสอนของครู -->
+    <div id="teacherSlotModal" class="no-print fixed inset-0 bg-slate-900/60 backdrop-blur-md z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-700 space-y-4 max-h-[90dvh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-slate-100 dark:border-slate-700 pb-3">
+                <h3 id="teacherModalTitle" class="text-base font-bold">เพิ่มเวลาสอนของครู</h3>
+                <button onclick="closeTeacherModal()" class="text-slate-400 hover:text-slate-600 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <form id="teacherSlotForm" onsubmit="saveTeacherSlot(event)" class="space-y-3">
+                <input type="hidden" id="teacherSlotId">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1">ชื่อครูผู้สอน</label>
+                    <input type="text" id="tsTeacherName" required list="teachersDatalist" class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500" placeholder="เช่น อ.สมชาย">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1">ประเภทช่วงเวลา</label>
+                    <select id="tsSlotType" class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm font-medium focus:ring-2 focus:ring-indigo-500">
+                        <option value="available">✅ เวลาที่ครูว่าง / เปิดให้จัดตารางเรียนได้</option>
+                        <option value="busy">🔴 คาบที่ครูติดสอนห้องอื่น / ไม่ว่าง</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1">ชื่อวิชา / รายละเอียด</label>
+                    <input type="text" id="tsSubjectName" required class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500" placeholder="เช่น เวลาเปิดสอนคณิตศาสตร์ / สอนห้อง ปวช.1">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">วันในสัปดาห์</label>
+                        <select id="tsDay" class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm font-medium focus:ring-2 focus:ring-indigo-500">
+                            <option value="1">วันจันทร์</option>
+                            <option value="2">วันอังคาร</option>
+                            <option value="3">วันพุธ</option>
+                            <option value="4">วันพฤหัสบดี</option>
+                            <option value="5">วันศุกร์</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">ห้อง / ชั้นปี</label>
+                        <input type="text" id="tsRoom" class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500" placeholder="เช่น ห้อง 402">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">เวลาเริ่ม</label>
+                        <input type="time" id="tsStartTime" required class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">เวลาสิ้นสุด</label>
+                        <input type="time" id="tsEndTime" required class="w-full bg-slate-100 dark:bg-slate-700 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+
+                <div class="flex justify-between items-center pt-4">
+                    <button type="button" id="tsDeleteBtn" onclick="deleteTeacherSlot()" class="hidden px-3.5 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl text-xs font-semibold transition">ลบรายการ</button>
+                    <div class="flex space-x-2 ml-auto">
+                        <button type="button" onclick="closeTeacherModal()" class="px-4 py-2.5 bg-slate-100 dark:bg-slate-700 rounded-xl text-xs font-semibold">ยกเลิก</button>
+                        <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-indigo-500/20">บันทึก</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <audio id="customAudioPlayer" class="hidden" playsinline></audio>
+
+    <script>
+        // ===== State & Storage =====
+        let subjects = JSON.parse(localStorage.getItem('schedule_subjects')) || [];
+        let teachers = JSON.parse(localStorage.getItem('schedule_teachers')) || [];
+        let teacherSlots = JSON.parse(localStorage.getItem('teacher_schedule_slots')) || [];
+        let appMode = localStorage.getItem('app_mode') || 'student'; // 'student' | 'teacher'
+        let selectedTeacher = localStorage.getItem('selected_teacher') || '';
+        let strictTeacherMatch = localStorage.getItem('strict_teacher_match') !== 'false'; // default true
+
+        let notifEnabled = false;
+        let selectedSoundType = localStorage.getItem('sound_preset') || 'beep';
+        let customAudioData = localStorage.getItem('custom_audio_base64') || null;
+        let soundVolume = parseInt(localStorage.getItem('sound_volume') || '80', 10);
+        let notifiedCache = new Set();
+        let swRegistration = null;
+
+        // Global AudioContext for Mobile Unlock
+        let globalAudioCtx = null;
+        let audioUnlocked = false;
+        let activeAlarmInterval = null;
+
+        let isMobileCardMode = window.innerWidth < 768;
+        let currentDay = new Date().getDay();
+        let selectedDay = (currentDay >= 1 && currentDay <= 5) ? currentDay : 1;
+
+        const dayNames = {
+            1: { name: 'วันจันทร์', short: 'จันทร์', dot: 'bg-amber-400', ics: 'MO' },
+            2: { name: 'วันอังคาร', short: 'อังคาร', dot: 'bg-pink-400', ics: 'TU' },
+            3: { name: 'วันพุธ', short: 'พุธ', dot: 'bg-emerald-400', ics: 'WE' },
+            4: { name: 'วันพฤหัสบดี', short: 'พฤหัสฯ', dot: 'bg-orange-400', ics: 'TH' },
+            5: { name: 'วันศุกร์', short: 'ศุกร์', dot: 'bg-blue-400', ics: 'FR' }
+        };
+
+        const dayColorGradients = {
+            '#3b82f6': 'from-blue-500 to-indigo-600',
+            '#10b981': 'from-emerald-500 to-teal-600',
+            '#f59e0b': 'from-amber-500 to-orange-600',
+            '#8b5cf6': 'from-purple-500 to-violet-600',
+            '#ec4899': 'from-pink-500 to-rose-600'
+        };
+
+        // ===== Initialization =====
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            syncTeachersFromData();
+            loadScheduleMeta();
+            loadBgSettings();
+            document.getElementById('strictTeacherMatchToggle').checked = strictTeacherMatch;
+            document.getElementById('soundPresetSelect').value = selectedSoundType;
+            document.getElementById('soundVolumeRange').value = soundVolume;
+            document.getElementById('volumeValText').innerText = soundVolume + '%';
+
+            if (customAudioData) {
+                document.getElementById('customAudioName').classList.remove('hidden');
+                document.getElementById('customFileNameText').innerText = 'มีไฟล์เสียงส่วนตัวแล้ว';
+            }
+
+            switchAppMode(appMode, false);
+            registerServiceWorker();
+            checkNotificationPermission();
+
+            // ปลดล็อกเสียงอัตโนมัติเมื่อผู้ใช้แตะหน้าจอครั้งแรกบนมือถือ
+            const autoUnlock = () => {
+                unlockMobileAudio(false);
+                window.removeEventListener('touchstart', autoUnlock);
+                window.removeEventListener('click', autoUnlock);
+            };
+            window.addEventListener('touchstart', autoUnlock, { passive: true });
+            window.addEventListener('click', autoUnlock, { passive: true });
+
+            setInterval(checkScheduleNotifications, 4000);
+        });
+
+        // ===== Teacher & Mode Management =====
+        function syncTeachersFromData() {
+            const set = new Set(teachers);
+            subjects.forEach(s => { if (s.teacher && s.teacher.trim()) set.add(s.teacher.trim()); });
+            teacherSlots.forEach(t => { if (t.teacherName && t.teacherName.trim()) set.add(t.teacherName.trim()); });
+            teachers = Array.from(set).sort();
+            if (!selectedTeacher || !teachers.includes(selectedTeacher)) {
+                selectedTeacher = teachers[0] || '';
+            }
+            localStorage.setItem('schedule_teachers', JSON.stringify(teachers));
+            renderTeacherDropdowns();
+        }
+
+        function renderTeacherDropdowns() {
+            const select = document.getElementById('teacherSelect');
+            const datalist = document.getElementById('teachersDatalist');
+            select.innerHTML = '';
+            datalist.innerHTML = '';
+
+            if (teachers.length === 0) {
+                const opt = document.createElement('option');
+                opt.value = '';
+                opt.textContent = '-- ยังไม่มีรายชื่อครู --';
+                select.appendChild(opt);
+                document.getElementById('deleteTeacherBtn').classList.add('hidden');
+            } else {
+                teachers.forEach(t => {
+                    const opt = document.createElement('option');
+                    opt.value = t;
+                    opt.textContent = t;
+                    if (t === selectedTeacher) opt.selected = true;
+                    select.appendChild(opt);
+
+                    const dlOpt = document.createElement('option');
+                    dlOpt.value = t;
+                    datalist.appendChild(dlOpt);
+                });
+                document.getElementById('deleteTeacherBtn').classList.remove('hidden');
+            }
+        }
+
+        function switchAppMode(mode, rerender = true) {
+            appMode = mode;
+            localStorage.setItem('app_mode', mode);
+
+            const stBtn = document.getElementById('modeStudentBtn');
+            const tcBtn = document.getElementById('modeTeacherBtn');
+            const tcBar = document.getElementById('teacherControlBar');
+            const headerTitle = document.getElementById('headerTitleText');
+
+            if (mode === 'student') {
+                stBtn.className = 'py-2 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition bg-brand-600 text-white shadow-sm';
+                tcBtn.className = 'py-2 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700';
+                tcBar.classList.add('hidden');
+                headerTitle.innerText = 'ตารางเรียน (นักเรียน)';
+            } else {
+                tcBtn.className = 'py-2 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition bg-indigo-600 text-white shadow-sm';
+                stBtn.className = 'py-2 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700';
+                tcBar.classList.remove('hidden');
+                headerTitle.innerText = 'ตารางสอน (ครู)';
+            }
+
+            updateDayTabsUI();
+            if (rerender) renderAllViews();
+            else renderAllViews();
+            lucide.createIcons();
+        }
+
+        function toggleStrictMatch() {
+            strictTeacherMatch = document.getElementById('strictTeacherMatchToggle').checked;
+            localStorage.setItem('strict_teacher_match', strictTeacherMatch);
+        }
+
+        function selectTeacher() {
+            selectedTeacher = document.getElementById('teacherSelect').value;
+            localStorage.setItem('selected_teacher', selectedTeacher);
+            renderAllViews();
+        }
+
+        function promptAddTeacher() {
+            const name = prompt('กรอกชื่อครูผู้สอน (เช่น อ.สมชาย):');
+            if (!name || !name.trim()) return;
+            const trimmed = name.trim();
+            if (!teachers.includes(trimmed)) {
+                teachers.push(trimmed);
+                teachers.sort();
+                localStorage.setItem('schedule_teachers', JSON.stringify(teachers));
+            }
+            selectedTeacher = trimmed;
+            localStorage.setItem('selected_teacher', selectedTeacher);
+            renderTeacherDropdowns();
+            renderAllViews();
+        }
+
+        function deleteCurrentTeacher() {
+            if (!selectedTeacher) return;
+            if (!confirm(`ต้องการลบรายชื่อ "${selectedTeacher}" และตารางสอนของครูท่านนี้ใช่หรือไม่?`)) return;
+            teachers = teachers.filter(t => t !== selectedTeacher);
+            teacherSlots = teacherSlots.filter(s => s.teacherName !== selectedTeacher);
+            localStorage.setItem('schedule_teachers', JSON.stringify(teachers));
+            localStorage.setItem('teacher_schedule_slots', JSON.stringify(teacherSlots));
+            selectedTeacher = teachers[0] || '';
+            localStorage.setItem('selected_teacher', selectedTeacher);
+            renderTeacherDropdowns();
+            renderAllViews();
+        }
+
+        // ===== Validation: ตรวจสอบเวลาเรียนกับตารางสอนครู =====
+        function validateStudentScheduleSlot(day, startTime, endTime, teacherName, excludeSubjectId = null) {
+            const sMin = timeToMinutes(startTime);
+            const eMin = timeToMinutes(endTime);
+            if (!startTime || !endTime || eMin <= sMin) {
+                return { valid: false, level: 'error', message: 'เวลาสิ้นสุดต้องมากกว่าเวลาเริ่มต้น' };
+            }
+
+            // 1. ตรวจสอบเวลาชนกันในตารางเรียนนักเรียนเอง
+            const studentOverlap = subjects.find(sub => {
+                if (sub.id === excludeSubjectId) return false;
+                if (parseInt(sub.day) !== parseInt(day)) return false;
+                const os = timeToMinutes(sub.startTime);
+                const oe = timeToMinutes(sub.endTime);
+                return sMin < oe && eMin > os;
+            });
+            if (studentOverlap) {
+                return {
+                    valid: false,
+                    level: 'error',
+                    message: `❌ วางไม่ได้: เวลาชนกับวิชา "${studentOverlap.name}" (${studentOverlap.startTime}-${studentOverlap.endTime} น.) ในตารางเรียน`
+                };
+            }
+
+            const tName = (teacherName || '').trim();
+            if (!tName) {
+                return { valid: true, level: 'info', message: 'ℹ️ ยังไม่ได้ระบุชื่อครูผู้สอน' };
+            }
+
+            // 2. ตรวจสอบว่าครูติดสอนคาบอื่น (ในตารางครูแบบ busy หรือจากวิชาอื่น)
+            const teacherBusySlot = teacherSlots.find(ts => {
+                if (ts.teacherName !== tName || ts.slotType !== 'busy') return false;
+                if (parseInt(ts.day) !== parseInt(day)) return false;
+                const os = timeToMinutes(ts.startTime);
+                const oe = timeToMinutes(ts.endTime);
+                return sMin < oe && eMin > os;
+            });
+            if (teacherBusySlot) {
+                return {
+                    valid: false,
+                    level: 'error',
+                    message: `❌ วางไม่ได้: ${tName} ติดสอน "${teacherBusySlot.subjectName}" (${teacherBusySlot.startTime}-${teacherBusySlot.endTime} น.)`
+                };
+            }
+
+            // 3. ตรวจสอบตารางเวลาที่ครูเปิดสอน (Available slots)
+            const teacherAvailSlots = teacherSlots.filter(ts => ts.teacherName === tName && ts.slotType === 'available');
+            if (strictTeacherMatch) {
+                if (teacherAvailSlots.length === 0) {
+                    return {
+                        valid: false,
+                        level: 'error',
+                        message: `❌ วางไม่ได้: "${tName}" ยังไม่มีเวลาสอนในระบบตารางสอนครู (กรุณาไปเพิ่มเวลาสอนของครูที่แท็บ "ตารางสอน (ครู)" ก่อน)`
+                    };
+                }
+
+                const matchingSlot = teacherAvailSlots.find(ts => {
+                    if (parseInt(ts.day) !== parseInt(day)) return false;
+                    const os = timeToMinutes(ts.startTime);
+                    const oe = timeToMinutes(ts.endTime);
+                    return sMin >= os && eMin <= oe;
+                });
+
+                if (!matchingSlot) {
+                    const daySlots = teacherAvailSlots.filter(ts => parseInt(ts.day) === parseInt(day));
+                    const availHint = daySlots.length > 0
+                        ? `เวลาที่ครูสอนได้ใน${dayNames[day].name}: ${daySlots.map(x => `${x.startTime}-${x.endTime}`).join(', ')}`
+                        : `ครูไม่มีเวลาสอนใน${dayNames[day].name}`;
+                    return {
+                        valid: false,
+                        level: 'error',
+                        message: `❌ วางไม่ได้: เวลาเรียนไม่ตรงตามเวลาตารางสอนของ "${tName}" (${availHint})`
+                    };
+                }
+
+                return {
+                    valid: true,
+                    level: 'success',
+                    message: `✅ วางได้: ตรงกับเวลาสอนของ ${tName} (${matchingSlot.startTime}-${matchingSlot.endTime} น.)`
+                };
+            }
+
+            return { valid: true, level: 'success', message: `✅ ครู ${tName} ว่างในช่วงเวลานี้` };
+        }
+
+        function checkStudentSlotLive() {
+            const day = document.getElementById('subjectDay').value;
+            const startTime = document.getElementById('startTime').value;
+            const endTime = document.getElementById('endTime').value;
+            const teacher = document.getElementById('subjectTeacher').value;
+            const id = document.getElementById('subjectId').value;
+            const box = document.getElementById('teacherValidationBox');
+            const saveBtn = document.getElementById('saveSubjectBtn');
+
+            if (!startTime || !endTime) {
+                box.classList.add('hidden');
+                saveBtn.disabled = false;
+                return;
+            }
+
+            const result = validateStudentScheduleSlot(day, startTime, endTime, teacher, id);
+            box.classList.remove('hidden');
+            box.textContent = result.message;
+
+            if (!result.valid) {
+                box.className = 'p-3 rounded-2xl text-xs font-semibold border bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300';
+                saveBtn.disabled = true;
+            } else if (result.level === 'success') {
+                box.className = 'p-3 rounded-2xl text-xs font-semibold border bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300';
+                saveBtn.disabled = false;
+            } else {
+                box.className = 'p-3 rounded-2xl text-xs font-medium border bg-slate-50 dark:bg-slate-700/50 border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300';
+                saveBtn.disabled = false;
+            }
+        }
+
+        // ===== Metadata & Views =====
+        function loadScheduleMeta() {
+            const dept = localStorage.getItem('schedule_dept') || '';
+            const yearRoom = localStorage.getItem('schedule_year_room') || '';
+            const deptBanner = localStorage.getItem('schedule_dept_banner') || '';
+            document.getElementById('deptInput').value = dept;
+            document.getElementById('yearRoomInput').value = yearRoom;
+            applyDeptBanner(deptBanner);
+            syncPrintMetaDisplay();
+        }
+
+        function handleDeptBannerUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const maxDim = 1600;
+                    let w = img.width, h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        const ratio = Math.min(maxDim / w, maxDim / h);
+                        w = Math.round(w * ratio);
+                        h = Math.round(h * ratio);
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                    try {
+                        localStorage.setItem('schedule_dept_banner', dataUrl);
+                        applyDeptBanner(dataUrl);
+                    } catch (err) {
+                        alert('รูปแบนเนอร์มีขนาดใหญ่เกินไป กรุณาเลือกรูปที่เล็กลงครับ');
+                    }
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function applyDeptBanner(dataUrl) {
+            const placeholder = document.getElementById('deptBannerPlaceholder');
+            const previewBox = document.getElementById('deptBannerPreviewBox');
+            const bannerImg = document.getElementById('deptBannerImg');
+            if (dataUrl) {
+                bannerImg.src = dataUrl;
+                previewBox.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+            } else {
+                bannerImg.src = '';
+                previewBox.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+            }
+        }
+
+        function removeDeptBanner() {
+            localStorage.removeItem('schedule_dept_banner');
+            document.getElementById('deptBannerInput').value = '';
+            applyDeptBanner('');
+        }
+
+        function saveScheduleMeta() {
+            localStorage.setItem('schedule_dept', document.getElementById('deptInput').value);
+            localStorage.setItem('schedule_year_room', document.getElementById('yearRoomInput').value);
+            syncPrintMetaDisplay();
+        }
+
+        function syncPrintMetaDisplay() {
+            const dept = document.getElementById('deptInput').value.trim();
+            const yearRoom = document.getElementById('yearRoomInput').value.trim();
+            const deptSpan = document.getElementById('printDeptText');
+            const yearSpan = document.getElementById('printYearRoomText');
+            const divider = document.getElementById('printDivider');
+
+            if (appMode === 'teacher') {
+                deptSpan.textContent = selectedTeacher ? `ตารางสอนครู: ${selectedTeacher}` : 'ตารางสอนครู';
+                yearSpan.textContent = dept ? `แผนก: ${dept}` : '';
+            } else {
+                deptSpan.textContent = dept ? `แผนก: ${dept}` : '';
+                yearSpan.textContent = yearRoom ? `ชั้นปี / ห้อง: ${yearRoom}` : '';
+            }
+
+            if (deptSpan.textContent && yearSpan.textContent) {
+                divider.classList.remove('hidden');
+            } else {
+                divider.classList.add('hidden');
+            }
+            document.getElementById('exportDateLabel').textContent = 'อัปเดต: ' + new Date().toLocaleDateString('th-TH');
+        }
+
+        function selectMobileDay(day) {
+            selectedDay = day;
+            isMobileCardMode = true;
+            updateDayTabsUI();
+            renderAllViews();
+        }
+
+        function toggleViewMode() {
+            isMobileCardMode = !isMobileCardMode;
+            updateDayTabsUI();
+            renderAllViews();
+        }
+
+        function updateDayTabsUI() {
+            const tabs = document.querySelectorAll('.day-tab');
+            tabs.forEach(btn => {
+                const d = parseInt(btn.getAttribute('data-day'));
+                if (isMobileCardMode && d === selectedDay) {
+                    btn.className = 'day-tab py-2 rounded-xl text-xs font-bold transition text-center bg-brand-600 text-white shadow-sm';
+                } else {
+                    btn.className = 'day-tab py-2 rounded-xl text-xs font-medium transition text-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700';
+                }
+            });
+            const modeText = document.getElementById('viewModeText');
+            if (modeText) modeText.innerText = isMobileCardMode ? 'ตารางรวม' : 'รายวัน';
+        }
+
+        function getActiveItemsForDisplay() {
+            if (appMode === 'student') {
+                return subjects.map(s => ({ ...s, source: 'student' }));
+            }
+            // Teacher mode: combine teacher's own slots + student subjects assigned to this teacher
+            if (!selectedTeacher) return [];
+            const ownSlots = teacherSlots
+                .filter(ts => ts.teacherName === selectedTeacher)
+                .map(ts => ({
+                    id: ts.id,
+                    name: (ts.slotType === 'available' ? '✅ เปิดสอน: ' : '🔴 ติดสอน: ') + ts.subjectName,
+                    day: ts.day,
+                    startTime: ts.startTime,
+                    endTime: ts.endTime,
+                    room: ts.room || '-',
+                    teacher: ts.slotType === 'available' ? 'เวลาว่างเปิดสอน' : 'ไม่ว่าง',
+                    color: ts.slotType === 'available' ? '#10b981' : '#ec4899',
+                    source: 'teacherSlot'
+                }));
+
+            const studentAssigned = subjects
+                .filter(s => (s.teacher || '').trim() === selectedTeacher)
+                .map(s => ({
+                    id: s.id,
+                    name: '📘 สอน: ' + s.name,
+                    day: s.day,
+                    startTime: s.startTime,
+                    endTime: s.endTime,
+                    room: s.room || '-',
+                    teacher: document.getElementById('yearRoomInput').value.trim() || 'ตารางเรียนนักเรียน',
+                    color: '#3b82f6',
+                    source: 'studentAssigned'
+                }));
+
+            return [...ownSlots, ...studentAssigned];
+        }
+
+        function renderAllViews() {
+            const mobileView = document.getElementById('mobileCardsView');
+            const gridWrapper = document.getElementById('horizontalGridWrapper');
+
+            if (isMobileCardMode) {
+                mobileView.classList.remove('hidden');
+                gridWrapper.classList.add('hidden');
+                renderMobileDayCards();
+            } else {
+                mobileView.classList.add('hidden');
+                gridWrapper.classList.remove('hidden');
+            }
+            renderHorizontalGrid();
+        }
+
+        function renderMobileDayCards() {
+            const container = document.getElementById('mobileCardsView');
+            container.innerHTML = '';
+
+            const items = getActiveItemsForDisplay()
+                .filter(s => parseInt(s.day) === selectedDay)
+                .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+
+            if (items.length === 0) {
+                const emptyText = appMode === 'teacher'
+                    ? (selectedTeacher ? `ยังไม่มีตารางสอนของ "${escapeHtml(selectedTeacher)}" ใน${dayNames[selectedDay].name}` : 'กรุณากด "เพิ่มครู" ด้านบนก่อน')
+                    : `ยังไม่มีวิชาเรียนใน${dayNames[selectedDay].name} • กดปุ่ม <b>"+ เพิ่ม"</b> ด้านบนเพื่อเพิ่มวิชา`;
+                container.innerHTML = `<div class="py-12 text-center border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl text-slate-400 text-xs">${emptyText}</div>`;
+                return;
+            }
+
+            items.forEach(sub => {
+                const gradientClass = dayColorGradients[sub.color] || 'from-brand-600 to-indigo-600';
+                const card = document.createElement('div');
+                card.onclick = () => handleCardClick(sub);
+                card.className = `p-3.5 rounded-2xl text-white shadow-md flex flex-col justify-between gap-2 cursor-pointer active:scale-[0.98] transition-all bg-gradient-to-br ${gradientClass}`;
+                card.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-sm">${sub.startTime} - ${sub.endTime} น.</span>
+                        <i data-lucide="edit-3" class="w-3.5 h-3.5 opacity-80"></i>
+                    </div>
+                    <div class="font-bold text-base leading-tight">${escapeHtml(sub.name)}</div>
+                    <div class="text-xs opacity-90 flex justify-between items-center pt-1.5 border-t border-white/20">
+                        <span>📍 ${escapeHtml(sub.room || '-')}</span>
+                        <span>👤 ${escapeHtml(sub.teacher || '-')}</span>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+            lucide.createIcons();
+        }
+
+        function renderHorizontalGrid() {
+            const container = document.getElementById('horizontalGridContainer');
+            container.innerHTML = '';
+
+            const startHour = 8;
+            const endHour = 17;
+            const totalHours = endHour - startHour;
+            const totalMinutes = totalHours * 60;
+
+            const headerRow = document.createElement('div');
+            headerRow.className = 'flex items-center border-b border-slate-100 dark:border-slate-700/80 pb-3 mb-2';
+
+            const cornerLabel = document.createElement('div');
+            cornerLabel.className = 'w-28 shrink-0 text-xs font-semibold text-slate-400 pl-2';
+            cornerLabel.innerText = 'วัน \\ เวลา';
+            headerRow.appendChild(cornerLabel);
+
+            const timeHeaderTrack = document.createElement('div');
+            timeHeaderTrack.className = 'flex-1 grid text-xs font-semibold text-slate-400';
+            timeHeaderTrack.style.gridTemplateColumns = `repeat(${totalHours}, minmax(0, 1fr))`;
+
+            for (let h = startHour; h < endHour; h++) {
+                const slot = document.createElement('div');
+                slot.className = 'border-l border-slate-100 dark:border-slate-700/60 pl-1.5 flex justify-between pr-1.5';
+                slot.innerHTML = `<span>${String(h).padStart(2, '0')}:00</span>${h === endHour - 1 ? `<span>${String(endHour).padStart(2, '0')}:00</span>` : ''}`;
+                timeHeaderTrack.appendChild(slot);
+            }
+            headerRow.appendChild(timeHeaderTrack);
+            container.appendChild(headerRow);
+
+            const rowsWrapper = document.createElement('div');
+            rowsWrapper.className = 'divide-y divide-slate-100 dark:divide-slate-700/60';
+            const allItems = getActiveItemsForDisplay();
+
+            for (let day = 1; day <= 5; day++) {
+                const dayRow = document.createElement('div');
+                dayRow.className = 'flex items-stretch min-h-[84px]';
+
+                const dayLabel = document.createElement('div');
+                dayLabel.className = 'w-28 shrink-0 flex items-center gap-2 pr-3 pl-2 py-2 font-bold text-xs sm:text-sm text-slate-700 dark:text-slate-200 border-r border-slate-100 dark:border-slate-700/80';
+                dayLabel.innerHTML = `<span class="w-2.5 h-2.5 rounded-full shrink-0 ${dayNames[day].dot}"></span><span>${dayNames[day].name}</span>`;
+                dayRow.appendChild(dayLabel);
+
+                const track = document.createElement('div');
+                track.className = 'flex-1 relative py-1.5';
+
+                const bgGrid = document.createElement('div');
+                bgGrid.className = 'absolute inset-0 grid pointer-events-none';
+                bgGrid.style.gridTemplateColumns = `repeat(${totalHours}, minmax(0, 1fr))`;
+                for (let h = startHour; h < endHour; h++) {
+                    const colLine = document.createElement('div');
+                    colLine.className = `border-l ${h === endHour - 1 ? 'border-r' : ''} border-slate-100 dark:border-slate-700/40 h-full`;
+                    bgGrid.appendChild(colLine);
+                }
+                track.appendChild(bgGrid);
+
+                const dayItems = allItems.filter(s => parseInt(s.day) === day);
+                dayItems.forEach(sub => {
+                    const rawStart = timeToMinutes(sub.startTime);
+                    const rawEnd = timeToMinutes(sub.endTime);
+                    if (rawEnd <= startHour * 60 || rawStart >= endHour * 60) return;
+
+                    const startMin = Math.max(startHour * 60, rawStart);
+                    const endMin = Math.min(endHour * 60, Math.max(startMin + 25, rawEnd));
+
+                    const leftPercent = ((startMin - startHour * 60) / totalMinutes) * 100;
+                    const widthPercent = ((endMin - startMin) / totalMinutes) * 100;
+                    const gradientClass = dayColorGradients[sub.color] || 'from-brand-600 to-indigo-600';
+
+                    const card = document.createElement('div');
+                    card.onclick = () => handleCardClick(sub);
+                    // ถ้าเป็นคาบสอนนักเรียนที่ซ้อนอยู่ในตารางครู ให้แสดงด้านหน้าและทึบกว่าเล็กน้อย
+                    const isAssignedOverlay = sub.source === 'studentAssigned';
+                    card.className = `absolute ${isAssignedOverlay ? 'top-3 bottom-1 z-10 ring-2 ring-white/80' : 'top-1.5 bottom-1.5'} px-2.5 py-1.5 rounded-2xl text-white shadow-md overflow-hidden flex flex-col justify-between cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:z-20 bg-gradient-to-br ${gradientClass}`;
+                    card.style.left = `calc(${leftPercent}% + 2px)`;
+                    card.style.width = `calc(${widthPercent}% - 4px)`;
+
+                    card.innerHTML = `
+                        <div>
+                            <div class="text-[10px] font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-white/20 backdrop-blur-sm inline-block mb-0.5">${sub.startTime}-${sub.endTime}</div>
+                            <div class="font-bold text-xs leading-tight truncate">${escapeHtml(sub.name)}</div>
+                        </div>
+                        <div class="text-[10px] opacity-90 flex justify-between items-center pt-0.5 border-t border-white/20 gap-1">
+                            <span class="truncate">📍 ${escapeHtml(sub.room || '-')}</span>
+                            <span class="truncate">👤 ${escapeHtml(sub.teacher || '-')}</span>
+                        </div>
+                    `;
+                    track.appendChild(card);
+                });
+
+                dayRow.appendChild(track);
+                rowsWrapper.appendChild(dayRow);
+            }
+            container.appendChild(rowsWrapper);
+        }
+
+        function handleCardClick(item) {
+            if (item.source === 'teacherSlot') {
+                editTeacherSlot(item.id);
+            } else {
+                editSubject(item.id);
+            }
+        }
+
+        // ===== Custom Background Image =====
+        function openBgModal() { document.getElementById('bgModal').classList.remove('hidden'); }
+        function closeBgModal() { document.getElementById('bgModal').classList.add('hidden'); }
+
+        function handleBgUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    // ย่อรูปไม่ให้เกิน 1600px เพื่อไม่ให้เกินโควต้า localStorage บนมือถือ
+                    const maxDim = 1600;
+                    let w = img.width, h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        const ratio = Math.min(maxDim / w, maxDim / h);
+                        w = Math.round(w * ratio);
+                        h = Math.round(h * ratio);
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const compressed = canvas.toDataURL('image/jpeg', 0.82);
+                    try {
+                        localStorage.setItem('custom_bg_image', compressed);
+                        applyBgImage(compressed);
+                    } catch (err) {
+                        alert('รูปภาพมีขนาดใหญ่เกินไป กรุณาเลือกรูปที่เล็กลงครับ');
+                    }
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function updateBgSettings() {
+            const opacity = document.getElementById('cardOpacityRange').value;
+            const blur = document.getElementById('bgBlurRange').value;
+            document.getElementById('cardOpacityVal').innerText = opacity + '%';
+            document.getElementById('bgBlurVal').innerText = blur + 'px';
+            localStorage.setItem('custom_bg_opacity', opacity);
+            localStorage.setItem('custom_bg_blur', blur);
+            applyBgVisuals(opacity, blur);
+        }
+
+        function loadBgSettings() {
+            const img = localStorage.getItem('custom_bg_image');
+            const opacity = localStorage.getItem('custom_bg_opacity') || '90';
+            const blur = localStorage.getItem('custom_bg_blur') || '0';
+            document.getElementById('cardOpacityRange').value = opacity;
+            document.getElementById('bgBlurRange').value = blur;
+            document.getElementById('cardOpacityVal').innerText = opacity + '%';
+            document.getElementById('bgBlurVal').innerText = blur + 'px';
+            if (img) applyBgImage(img);
+            applyBgVisuals(opacity, blur);
+        }
+
+        function applyBgImage(dataUrl) {
+            const layer = document.getElementById('customBgLayer');
+            layer.style.backgroundImage = `url("${dataUrl}")`;
+            layer.classList.remove('hidden');
+        }
+
+        function applyBgVisuals(opacityPercent, blurPx) {
+            const layer = document.getElementById('customBgLayer');
+            layer.style.filter = `blur(${blurPx}px)`;
+            const captureEl = document.getElementById('captureArea');
+            if (localStorage.getItem('custom_bg_image')) {
+                const alpha = (parseInt(opacityPercent, 10) / 100).toFixed(2);
+                const isDark = document.documentElement.classList.contains('dark');
+                captureEl.style.backgroundColor = isDark ? `rgba(30, 41, 59, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
+            } else {
+                captureEl.style.backgroundColor = '';
+            }
+        }
+
+        function resetBgImage() {
+            localStorage.removeItem('custom_bg_image');
+            document.getElementById('customBgLayer').classList.add('hidden');
+            document.getElementById('customBgLayer').style.backgroundImage = '';
+            document.getElementById('captureArea').style.backgroundColor = '';
+            document.getElementById('bgFileInput').value = '';
+        }
+
+        // ===== Export & Print =====
+        async function exportSchedule(type) {
+            const loadingEl = document.getElementById('exportLoading');
+            loadingEl.classList.remove('hidden');
+
+            const prevMobileState = isMobileCardMode;
+            const wasDark = document.documentElement.classList.contains('dark');
+            const captureEl = document.getElementById('captureArea');
+            const prevBgColor = captureEl.style.backgroundColor;
+            const infoEditBar = document.getElementById('infoEditBar');
+            const infoPrintDisplay = document.getElementById('infoPrintDisplay');
+            const mobileView = document.getElementById('mobileCardsView');
+            const gridWrapper = document.getElementById('horizontalGridWrapper');
+
+            try {
+                if (wasDark) document.documentElement.classList.remove('dark');
+                captureEl.style.backgroundColor = '#ffffff';
+                mobileView.classList.add('hidden');
+                gridWrapper.classList.remove('hidden');
+                gridWrapper.classList.remove('overflow-x-auto');
+
+                syncPrintMetaDisplay();
+                infoEditBar.classList.add('hidden');
+                infoPrintDisplay.classList.remove('hidden');
+                infoPrintDisplay.classList.add('flex');
+
+                captureEl.style.width = '1020px';
+                await new Promise(r => setTimeout(r, 250));
+
+                const canvas = await html2canvas(captureEl, {
+                    scale: 2,
+                    useCORS: true,
+                    backgroundColor: '#ffffff',
+                    width: 1020,
+                    windowWidth: 1020
+                });
+
+                const imgData = canvas.toDataURL('image/png');
+                const prefix = appMode === 'teacher' ? `ตารางสอน_${selectedTeacher || 'ครู'}` : 'ตารางเรียน';
+                const deptVal = document.getElementById('deptInput').value.trim();
+                const yearVal = document.getElementById('yearRoomInput').value.trim();
+                const fileSuffix = [deptVal, yearVal].filter(Boolean).join('_').replace(/[\\/:*?"<>|]/g, '-') || new Date().toISOString().slice(0, 10);
+
+                if (type === 'png') {
+                    const link = document.createElement('a');
+                    link.download = `${prefix}_${fileSuffix}.png`;
+                    link.href = imgData;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                } else if (type === 'pdf') {
+                    const { jsPDF } = window.jspdf;
+                    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+                    const pageWidth = pdf.internal.pageSize.getWidth();
+                    const pageHeight = pdf.internal.pageSize.getHeight();
+                    const margin = 10;
+                    const ratio = Math.min((pageWidth - margin * 2) / canvas.width, (pageHeight - margin * 2) / canvas.height);
+                    const finalW = canvas.width * ratio;
+                    const finalH = canvas.height * ratio;
+                    pdf.addImage(imgData, 'PNG', (pageWidth - finalW) / 2, (pageHeight - finalH) / 2, finalW, finalH);
+                    pdf.save(`${prefix}_${fileSuffix}.pdf`);
+                }
+            } catch (err) {
+                alert('เกิดข้อผิดพลาดในการสร้างไฟล์: ' + err.message);
+            } finally {
+                captureEl.style.width = '';
+                captureEl.style.backgroundColor = prevBgColor;
+                infoEditBar.classList.remove('hidden');
+                infoPrintDisplay.classList.add('hidden');
+                infoPrintDisplay.classList.remove('flex');
+                gridWrapper.classList.add('overflow-x-auto');
+                if (wasDark) document.documentElement.classList.add('dark');
+                isMobileCardMode = prevMobileState;
+                updateDayTabsUI();
+                renderAllViews();
+                loadingEl.classList.add('hidden');
+                closeExportModal();
+            }
+        }
+
+        function printNative() {
+            closeExportModal();
+            syncPrintMetaDisplay();
+            const prevMobileState = isMobileCardMode;
+            isMobileCardMode = false;
+            renderAllViews();
+            setTimeout(() => {
+                window.print();
+                isMobileCardMode = prevMobileState;
+                updateDayTabsUI();
+                renderAllViews();
+            }, 300);
+        }
+
+        // ===== Notifications & Mobile Sound Fix =====
+        async function registerServiceWorker() {
+            if (!('serviceWorker' in navigator)) return;
+            try {
+                swRegistration = await navigator.serviceWorker.register('./sw.js');
+            } catch (e) {
+                // Fallback inline SW if sw.js does not exist
+                try {
+                    const swCode = `self.addEventListener('notificationclick', e => { e.notification.close(); });`;
+                    const blob = new Blob([swCode], { type: 'application/javascript' });
+                    swRegistration = await navigator.serviceWorker.register(URL.createObjectURL(blob));
+                } catch (err) {}
+            }
+        }
+
+        function getAudioContext() {
+            if (!globalAudioCtx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) globalAudioCtx = new AudioCtx();
+            }
+            return globalAudioCtx;
+        }
+
+        async function unlockMobileAudio(playTestSound = true) {
+            try {
+                const ctx = getAudioContext();
+                if (ctx && ctx.state === 'suspended') {
+                    await ctx.resume();
+                }
+
+                // ปลดล็อก <audio> element บน iOS / Android
+                const player = document.getElementById('customAudioPlayer');
+                if (player && !customAudioData) {
+                    // เล่นเสียงเงียบสั้นๆ เพื่อปลดล็อก autoplay
+                    const silentWav = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+                    player.src = silentWav;
+                    await player.play().catch(() => {});
+                }
+
+                audioUnlocked = true;
+                document.getElementById('audioUnlockDot').classList.add('hidden');
+                const statusBox = document.getElementById('mobileAudioStatusBox');
+                const statusText = document.getElementById('mobileAudioStatusText');
+                const quickBtn = document.getElementById('quickUnlockAudioBtn');
+                if (statusBox && statusText) {
+                    statusBox.className = 'p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700/50 text-xs flex items-center justify-between gap-2';
+                    statusText.className = 'text-emerald-800 dark:text-emerald-200 font-medium';
+                    statusText.textContent = '✅ ปลดล็อกเสียงบนมือถือเรียบร้อยแล้ว พร้อมแจ้งเตือน!';
+                }
+                if (quickBtn) {
+                    quickBtn.innerHTML = '<i data-lucide="check" class="w-3.5 h-3.5"></i><span>เสียงพร้อมแล้ว</span>';
+                    quickBtn.className = 'px-3 py-1.5 bg-emerald-500 text-white font-medium rounded-xl text-xs transition flex items-center gap-1';
+                    lucide.createIcons();
+                }
+
+                if (playTestSound) {
+                    playAlertSound();
+                }
+            } catch (e) {}
+        }
+
+        async function playAlertSound() {
+            const vol = Math.max(0.1, Math.min(1, soundVolume / 100));
+
+            if (selectedSoundType === 'custom' && customAudioData) {
+                try {
+                    const player = document.getElementById('customAudioPlayer');
+                    player.src = customAudioData;
+                    player.volume = vol;
+                    player.currentTime = 0;
+                    await player.play();
+                    return;
+                } catch (e) {}
+            }
+
+            const ctx = getAudioContext();
+            if (!ctx) return;
+            if (ctx.state === 'suspended') {
+                await ctx.resume().catch(() => {});
+            }
+
+            const now = ctx.currentTime;
+            const playTone = (freq, startOffset, duration, type = 'sine') => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now + startOffset);
+                gain.gain.setValueAtTime(0.001, now + startOffset);
+                gain.gain.exponentialRampToValueAtTime(vol * 0.4, now + startOffset + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + duration);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now + startOffset);
+                osc.stop(now + startOffset + duration + 0.02);
+            };
+
+            if (selectedSoundType === 'alarm') {
+                // นาฬิกาปลุก 4 จังหวะชัดๆ
+                [0, 0.25, 0.5, 0.75].forEach(t => playTone(880, t, 0.18, 'square'));
+            } else if (selectedSoundType === 'chime') {
+                // กระดิ่ง 3 โน้ตประสาน
+                playTone(523.25, 0, 0.45, 'triangle');
+                playTone(659.25, 0.18, 0.45, 'triangle');
+                playTone(783.99, 0.36, 0.65, 'triangle');
+            } else {
+                // Classic Beep 3 จังหวะ
+                [0, 0.3, 0.6].forEach(t => playTone(660, t, 0.2, 'sine'));
+            }
+        }
+
+        function checkScheduleNotifications() {
+            if (!notifEnabled) return;
+            const now = new Date();
+            const cDay = now.getDay();
+            const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+            subjects.forEach(sub => {
+                if (parseInt(sub.day) !== cDay) return;
+                const startMin = timeToMinutes(sub.startTime);
+                const advance = parseInt(document.getElementById('notifAdvanceSelect').value, 10);
+                if (currentMinutes === startMin - advance) {
+                    const cacheKey = `${sub.id}_${now.toDateString()}_${advance}`;
+                    if (!notifiedCache.has(cacheKey)) {
+                        notifiedCache.add(cacheKey);
+                        triggerNotification(sub, advance);
+                    }
+                }
+            });
+        }
+
+        function triggerNotification(sub, advance) {
+            const titleText = advance === 0 ? `⏰ ถึงเวลาเรียนวิชา: ${sub.name}` : `🔔 แจ้งเตือนล่วงหน้า ${advance} นาที: ${sub.name}`;
+            const bodyText = `เวลา: ${sub.startTime} - ${sub.endTime} น. | ห้อง: ${sub.room || '-'}`;
+
+            playAlertSound();
+            if ('vibrate' in navigator) navigator.vibrate([500, 200, 500, 200, 500]);
+
+            // แสดงแบนเนอร์บนหน้าจอ
+            document.getElementById('alarmBannerTitle').textContent = titleText;
+            document.getElementById('alarmBannerBody').textContent = bodyText;
+            document.getElementById('alarmBanner').classList.remove('hidden');
+
+            if (window.Notification && Notification.permission === 'granted') {
+                if (swRegistration && swRegistration.showNotification) {
+                    swRegistration.showNotification(titleText, { body: bodyText, vibrate: [500, 200, 500] }).catch(() => {});
+                } else {
+                    try { new Notification(titleText, { body: bodyText }); } catch (e) {}
+                }
+            }
+        }
+
+        function dismissAlarmBanner() {
+            document.getElementById('alarmBanner').classList.add('hidden');
+        }
+
+        function exportToMobileCalendar() {
+            if (subjects.length === 0) {
+                alert('กรุณาเพิ่มวิชาเรียนอย่างน้อย 1 วิชาก่อนกดส่งเข้ามือถือครับ');
+                return;
+            }
+            const advanceMinutes = parseInt(document.getElementById('notifAdvanceSelect').value, 10) || 0;
+            const now = new Date();
+            let icsLines = [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//Online Schedule Manager//TH',
+                'CALSCALE:GREGORIAN',
+                'METHOD:PUBLISH'
+            ];
+
+            subjects.forEach(sub => {
+                const targetDay = parseInt(sub.day);
+                const eventDate = new Date(now);
+                eventDate.setDate(now.getDate() + (targetDay - now.getDay()));
+                const yyyy = eventDate.getFullYear();
+                const mm = String(eventDate.getMonth() + 1).padStart(2, '0');
+                const dd = String(eventDate.getDate()).padStart(2, '0');
+
+                icsLines.push(
+                    'BEGIN:VEVENT',
+                    `UID:${sub.id}@schedule-app`,
+                    `DTSTAMP:${yyyy}${mm}${dd}T000000Z`,
+                    `DTSTART:${yyyy}${mm}${dd}T${sub.startTime.replace(':', '')}00`,
+                    `DTEND:${yyyy}${mm}${dd}T${sub.endTime.replace(':', '')}00`,
+                    `RRULE:FREQ=WEEKLY;BYDAY=${dayNames[targetDay]?.ics || 'MO'}`,
+                    `SUMMARY:เรียนวิชา ${sub.name}`,
+                    `LOCATION:${sub.room || 'ไม่ระบุห้อง'}`,
+                    `DESCRIPTION:ผู้สอน: ${sub.teacher || '-'}`,
+                    'BEGIN:VALARM',
+                    'ACTION:DISPLAY',
+                    `DESCRIPTION:ใกล้ถึงเวลาเรียนวิชา ${sub.name}`,
+                    `TRIGGER:-PT${advanceMinutes}M`,
+                    'END:VALARM',
+                    'END:VEVENT'
+                );
+            });
+            icsLines.push('END:VCALENDAR');
+
+            const blob = new Blob([icsLines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'class-schedule.ics';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        function handleAudioUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                customAudioData = e.target.result;
+                try {
+                    localStorage.setItem('custom_audio_base64', customAudioData);
+                } catch (err) {
+                    alert('ไฟล์เสียงใหญ่เกิน 4MB ไม่สามารถบันทึกถาวรได้ แต่เล่นในรอบนี้ได้ครับ');
+                }
+                document.getElementById('customAudioName').classList.remove('hidden');
+                document.getElementById('customFileNameText').innerText = file.name;
+                document.getElementById('soundPresetSelect').value = 'custom';
+                selectedSoundType = 'custom';
+                localStorage.setItem('sound_preset', 'custom');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function updateVolumeSetting() {
+            soundVolume = parseInt(document.getElementById('soundVolumeRange').value, 10);
+            document.getElementById('volumeValText').innerText = soundVolume + '%';
+            localStorage.setItem('sound_volume', soundVolume);
+        }
+
+        function toggleNotifications() {
+            unlockMobileAudio(false);
+            if (!('Notification' in window)) {
+                notifEnabled = !notifEnabled;
+                document.getElementById('notifBtn').classList.toggle('bg-emerald-100', notifEnabled);
+                document.getElementById('notifBtn').classList.toggle('text-emerald-700', notifEnabled);
+                alert(notifEnabled ? 'เปิดแจ้งเตือนด้วยเสียงในหน้าเว็บแล้ว (หากต้องการเตือนขณะปิดจอให้กด "ซิงค์เตือน")' : 'ปิดการแจ้งเตือนแล้ว');
+                return;
+            }
+            Notification.requestPermission().then(permission => {
+                if (permission === 'granted') {
+                    notifEnabled = true;
+                    document.getElementById('notifBtn').classList.add('bg-emerald-100', 'text-emerald-700');
+                    playAlertSound();
+                } else {
+                    notifEnabled = true; // ยังอนุญาตให้เตือนด้วยเสียง+แบนเนอร์ในเว็บได้
+                    document.getElementById('notifBtn').classList.add('bg-amber-100', 'text-amber-700');
+                    alert('ไม่ได้รับสิทธิ์แจ้งเตือนระดับระบบ แต่ยังเปิดแจ้งเตือนด้วยเสียงขณะเปิดหน้าเว็บอยู่ได้ครับ');
+                }
+            });
+        }
+
+        function checkNotificationPermission() {
+            if (window.Notification && Notification.permission === 'granted') {
+                notifEnabled = true;
+                document.getElementById('notifBtn').classList.add('bg-emerald-100', 'text-emerald-700');
+            }
+        }
+
+        // ===== Modals: Student & Teacher =====
+        function openAddModalForCurrentMode() {
+            if (appMode === 'teacher') {
+                openTeacherModal();
+            } else {
+                openModal();
+            }
+        }
+
+        function openModal() {
+            document.getElementById('subjectForm').reset();
+            document.getElementById('subjectId').value = '';
+            document.getElementById('subjectDay').value = selectedDay;
+            document.getElementById('modalTitle').innerText = 'เพิ่มวิชาเรียนใหม่';
+            document.getElementById('deleteBtn').classList.add('hidden');
+            document.getElementById('teacherValidationBox').classList.add('hidden');
+            document.getElementById('saveSubjectBtn').disabled = false;
+            selectColor('#3b82f6');
+            document.getElementById('subjectModal').classList.remove('hidden');
+        }
+
+        function closeModal() { document.getElementById('subjectModal').classList.add('hidden'); }
+        function openSoundModal() { document.getElementById('soundModal').classList.remove('hidden'); }
+        function closeSoundModal() { document.getElementById('soundModal').classList.add('hidden'); }
+        function openExportModal() { document.getElementById('exportModal').classList.remove('hidden'); }
+        function closeExportModal() { document.getElementById('exportModal').classList.add('hidden'); }
+
+        function changeSoundPreset() {
+            selectedSoundType = document.getElementById('soundPresetSelect').value;
+            localStorage.setItem('sound_preset', selectedSoundType);
+        }
+
+        function selectColor(color) {
+            document.getElementById('selectedColor').value = color;
+            document.querySelectorAll('.color-btn').forEach(btn => {
+                if (btn.getAttribute('data-color') === color) {
+                    btn.classList.add('ring-2', 'ring-offset-2');
+                } else {
+                    btn.classList.remove('ring-2', 'ring-offset-2');
+                }
+            });
+        }
+
+        function saveSubject(e) {
+            e.preventDefault();
+            const id = document.getElementById('subjectId').value;
+            const dayVal = document.getElementById('subjectDay').value;
+            const startTime = document.getElementById('startTime').value;
+            const endTime = document.getElementById('endTime').value;
+            const teacher = document.getElementById('subjectTeacher').value.trim();
+
+            const check = validateStudentScheduleSlot(dayVal, startTime, endTime, teacher, id);
+            if (!check.valid) {
+                checkStudentSlotLive();
+                alert(check.message);
+                return;
+            }
+
+            const subData = {
+                id: id || 'sub_' + Date.now(),
+                name: document.getElementById('subjectName').value,
+                day: dayVal,
+                room: document.getElementById('subjectRoom').value,
+                startTime,
+                endTime,
+                teacher,
+                color: document.getElementById('selectedColor').value
+            };
+
+            if (id) {
+                subjects = subjects.map(s => s.id === id ? subData : s);
+            } else {
+                subjects.push(subData);
+            }
+
+            localStorage.setItem('schedule_subjects', JSON.stringify(subjects));
+            syncTeachersFromData();
+            selectedDay = parseInt(dayVal);
+            updateDayTabsUI();
+            closeModal();
+            renderAllViews();
+        }
+
+        function editSubject(id) {
+            const sub = subjects.find(s => s.id === id);
+            if (!sub) return;
+            document.getElementById('subjectId').value = sub.id;
+            document.getElementById('subjectName').value = sub.name;
+            document.getElementById('subjectDay').value = sub.day;
+            document.getElementById('subjectRoom').value = sub.room || '';
+            document.getElementById('startTime').value = sub.startTime;
+            document.getElementById('endTime').value = sub.endTime;
+            document.getElementById('subjectTeacher').value = sub.teacher || '';
+            selectColor(sub.color || '#3b82f6');
+            document.getElementById('modalTitle').innerText = 'แก้ไขวิชาเรียน';
+            document.getElementById('deleteBtn').classList.remove('hidden');
+            document.getElementById('subjectModal').classList.remove('hidden');
+            checkStudentSlotLive();
+        }
+
+        function deleteSubject() {
+            const id = document.getElementById('subjectId').value;
+            if (id && confirm('คุณต้องการลบวิชาเรียนนี้ใช่หรือไม่?')) {
+                subjects = subjects.filter(s => s.id !== id);
+                localStorage.setItem('schedule_subjects', JSON.stringify(subjects));
+                closeModal();
+                renderAllViews();
+            }
+        }
+
+        // Teacher Slot Modal
+        function openTeacherModal() {
+            document.getElementById('teacherSlotForm').reset();
+            document.getElementById('teacherSlotId').value = '';
+            document.getElementById('tsTeacherName').value = selectedTeacher || '';
+            document.getElementById('tsDay').value = selectedDay;
+            document.getElementById('teacherModalTitle').innerText = 'เพิ่มเวลาสอน / เวลาว่างของครู';
+            document.getElementById('tsDeleteBtn').classList.add('hidden');
+            document.getElementById('teacherSlotModal').classList.remove('hidden');
+        }
+
+        function closeTeacherModal() { document.getElementById('teacherSlotModal').classList.add('hidden'); }
+
+        function saveTeacherSlot(e) {
+            e.preventDefault();
+            const id = document.getElementById('teacherSlotId').value;
+            const teacherName = document.getElementById('tsTeacherName').value.trim();
+            const startTime = document.getElementById('tsStartTime').value;
+            const endTime = document.getElementById('tsEndTime').value;
+            if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
+                alert('เวลาสิ้นสุดต้องมากกว่าเวลาเริ่มต้น');
+                return;
+            }
+
+            const slotData = {
+                id: id || 'ts_' + Date.now(),
+                teacherName,
+                slotType: document.getElementById('tsSlotType').value,
+                subjectName: document.getElementById('tsSubjectName').value.trim(),
+                day: document.getElementById('tsDay').value,
+                room: document.getElementById('tsRoom').value.trim(),
+                startTime,
+                endTime
+            };
+
+            if (id) {
+                teacherSlots = teacherSlots.map(t => t.id === id ? slotData : t);
+            } else {
+                teacherSlots.push(slotData);
+            }
+
+            localStorage.setItem('teacher_schedule_slots', JSON.stringify(teacherSlots));
+            selectedTeacher = teacherName;
+            localStorage.setItem('selected_teacher', selectedTeacher);
+            syncTeachersFromData();
+            selectedDay = parseInt(slotData.day);
+            updateDayTabsUI();
+            closeTeacherModal();
+            renderAllViews();
+        }
+
+        function editTeacherSlot(id) {
+            const ts = teacherSlots.find(t => t.id === id);
+            if (!ts) return;
+            document.getElementById('teacherSlotId').value = ts.id;
+            document.getElementById('tsTeacherName').value = ts.teacherName;
+            document.getElementById('tsSlotType').value = ts.slotType;
+            document.getElementById('tsSubjectName').value = ts.subjectName;
+            document.getElementById('tsDay').value = ts.day;
+            document.getElementById('tsRoom').value = ts.room || '';
+            document.getElementById('tsStartTime').value = ts.startTime;
+            document.getElementById('tsEndTime').value = ts.endTime;
+            document.getElementById('teacherModalTitle').innerText = 'แก้ไขเวลาสอนของครู';
+            document.getElementById('tsDeleteBtn').classList.remove('hidden');
+            document.getElementById('teacherSlotModal').classList.remove('hidden');
+        }
+
+        function deleteTeacherSlot() {
+            const id = document.getElementById('teacherSlotId').value;
+            if (id && confirm('ต้องการลบช่วงเวลาสอนนี้ใช่หรือไม่?')) {
+                teacherSlots = teacherSlots.filter(t => t.id !== id);
+                localStorage.setItem('teacher_schedule_slots', JSON.stringify(teacherSlots));
+                closeTeacherModal();
+                renderAllViews();
+            }
+        }
+
+        // ===== Helpers =====
+        function timeToMinutes(t) {
+            const [h, m] = (t || '00:00').split(':').map(Number);
+            return h * 60 + m;
+        }
+
+        function escapeHtml(text) {
+            return (text || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+
+        function toggleDarkMode() {
+            document.documentElement.classList.toggle('dark');
+            const opacity = localStorage.getItem('custom_bg_opacity') || '90';
+            const blur = localStorage.getItem('custom_bg_blur') || '0';
+            applyBgVisuals(opacity, blur);
+        }
+    </script>
+</body>
+</html>
